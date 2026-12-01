@@ -136,6 +136,30 @@ input.stone.ok{background:#d3f9d8;border-color:var(--leaf)}
 .confetti{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:50}
 .confetti i{position:absolute;top:-24px;width:10px;height:16px;border-radius:2px;animation:fall 2.8s linear forwards}
 @keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+.strip{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:8px auto;max-width:760px}
+.strip span{min-width:44px;height:44px;padding:0 6px;border:3px dashed var(--green);border-radius:10px;background:#fff;display:inline-flex;align-items:center;justify-content:center;font-family:'Lilita One';font-size:1.2rem;color:var(--ink)}
+.strip span.got{border-style:solid;background:#d3f9d8}
+.strip span.ghost{color:#9aa88a}
+.strip.big span{min-width:58px;height:54px;font-size:1.6rem;border-style:solid}
+.strip b{color:#c27c00;font-weight:400}
+[hidden]{display:none!important}
+.dicebox{display:flex;gap:16px;justify-content:center;margin:8px 0}
+.dicebox.rolling svg{animation:tumble .25s linear infinite}
+@keyframes tumble{50%{transform:rotate(20deg) translateY(-8px)}}
+.dots{display:block;width:100%;max-width:520px;margin:8px auto;background:#fff;border:3px solid var(--green);border-radius:16px}
+.dot2{cursor:pointer}.dp{fill:var(--green)}
+.dot2.start .dp,.dot2.done .dp{fill:var(--gold);stroke:var(--green);stroke-width:2}
+.dot2.nope .dp{fill:var(--red)}
+.dlab{font-family:'Lilita One',Impact,sans-serif;font-size:17px;fill:var(--ink)}
+.dline{stroke:var(--green);stroke-width:4;stroke-linecap:round}
+.guide{text-align:center}
+.guide h3{font-family:'Lilita One';font-weight:400;color:var(--green);font-size:1.5rem;margin-top:18px}
+.tips{font-size:1.15rem;line-height:1.55;max-width:680px;margin:6px auto 0;text-align:left;padding-left:1.2em}
+.tips li{margin-bottom:6px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+.chips span{background:#fff;border:2px solid #c27c00;border-radius:10px;padding:4px 10px;font-weight:700}
+.chips.ok span{border-color:var(--leaf);background:#ebfbee}
+.coach{background:#fff8e6}
 @media (max-width:600px){.lvhead{flex-direction:column;text-align:center}.fline{font-size:1.4rem}.stone{width:58px;height:58px}.tbt{display:none}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -148,13 +172,14 @@ input.stone.ok{background:#d3f9d8;border-color:var(--leaf)}
    TEACHER SETTINGS — the only part you need to edit
    ========================================================= */
 const CONFIG = {
-  API_URL: 'https://script.google.com/macros/s/AKfycbwpcLHUNLSecfsdurZvkHyJOz_kkr0YjyM6plkdVsi9t0xdiTUVhLdblSgJrmHMqSPE/exec',              // paste your Apps Script web app URL here ('' = demo mode)
+  API_URL: '',              // paste your Apps Script web app URL here ('' = demo mode)
   MAX_FACTOR: 10,           // facts run from ×0 to ×10 (set to 12 for ×12)
   CLIMB_QUESTIONS: 20,      // questions on Route Check and the Climb
   CLIMB_SECONDS: 180,       // time limit for Route Check and the Climb
   PASS_PERCENT: 90,         // % correct needed to earn a patch (90% of 20 = 18)
   REQUIRE_ROUTE_CHECK: true,// students must try a Route Check before the Climb opens
-  SPRINT_SECONDS: 60        // length of the Fact Sprint game
+  SPRINT_SECONDS: 60,       // length of the Fact Sprint game
+  MUSIC: true               // show the music on/off button
 };
 
 /* Mountain order matches the Canva map. Badge ids are what you see in the Progress sheet. */
@@ -306,11 +331,13 @@ app.addEventListener('click', e => {
   if (v==='map') renderMap();
   else if (v==='vest') renderVest();
   else if (v==='level') renderLevel(+n.dataset.i);
-  else if (v==='logout'){ S = null; unlockAll = false; renderLogin(); }
+  else if (v==='guide') renderGuide(+n.dataset.i);
+  else if (v==='music'){ Music.on ? Music.stop() : Music.start(); store.set('mm_music', Music.on); n.textContent = Music.on ? '🎵 Music on' : '🔇 Music off'; n.setAttribute('aria-pressed', Music.on); }
+  else if (v==='logout'){ S = null; unlockAll = false; Music.stop(); renderLogin(); }
 });
 function topbar(back){
   return `<div class="topbar"><div>${back ? `<button class="btn sm" data-nav="${back.nav}"${back.i!=null?` data-i="${back.i}"`:''}>← ${esc(back.label)}</button>` : `<span class="title tbt">Multiplication Mountain</span>`}</div>
-  <div class="tb-right">${!DEMO && !syncOk ? '<span class="chip">⚠️ Will resend</span>' : ''}<span class="chip">🧗 ${esc(S.name)}</span><span class="chip" title="Patches earned">🏅 ${S.badges.length} / ${LEVELS.length}</span><button class="btn sm" data-nav="vest">🦺 My Vest</button>${back ? '' : '<button class="btn sm" data-nav="logout">Log out</button>'}</div></div>`;
+  <div class="tb-right">${!DEMO && !syncOk ? '<span class="chip">⚠️ Will resend</span>' : ''}<span class="chip">🧗 ${esc(S.name)}</span><span class="chip" title="Patches earned">🏅 ${S.badges.length} / ${LEVELS.length}</span>${CONFIG.MUSIC ? `<button class="btn sm" data-nav="music" aria-pressed="${Music.on}">${Music.on ? '🎵 Music on' : '🔇 Music off'}</button>` : ''}<button class="btn sm" data-nav="vest">🦺 My Vest</button>${back ? '' : '<button class="btn sm" data-nav="logout">Log out</button>'}</div></div>`;
 }
 const isOpen = i => unlockAll || i===0 || S.badges.includes(LEVELS[i].id) || S.badges.includes(LEVELS[i-1].id);
 
@@ -433,7 +460,7 @@ function renderLogin(){
     if (!n || !c){ $('#lm').textContent = 'Type your first name and your climber code.'; return; }
     $('#lb').disabled = true; $('#lb').textContent = 'Checking…'; $('#lm').textContent = '';
     const r = await login(n, c);
-    if (r === true){ unlockAll = DEMO && all; renderMap(); }
+    if (r === true){ unlockAll = DEMO && all; if (CONFIG.MUSIC && store.get('mm_music')) Music.start(); renderMap(); }
     else { $('#lm').textContent = r; $('#lb').disabled = false; $('#lb').textContent = 'Start the adventure!'; }
   };
 }
@@ -477,6 +504,8 @@ function renderLevel(i){
       <h1 class="title lvtitle">${esc(levelTitle(l))}</h1>
       ${l.mixed ? `<p class="meta">Mixed facts with ${l.tables.map(t=>t+'s').join(', ')}</p>` : ''}
       <p>${earned ? '🏅 You earned this patch! Keep practicing to stay sharp.' : 'Gear up, check your route, then take the Climb to earn this patch.'}</p></div></div>
+    <section class="card stepcard"><h2>📖 Trail Guide</h2><p>Learn the patterns and tricks for these facts before you practice.</p>
+      <button class="btn${gear.guide ? '' : ' primary'}" data-nav="guide" data-i="${i}">${gear.guide ? 'Read it again' : 'Open the Trail Guide'}</button></section>
     <section class="card stepcard"><h2><span class="stepnum">1</span>🎒 Gear-up</h2>
       <p>Choose the activities that work best for you. Practice as long as you need to know the facts right away.</p>
       <div class="acts">${acts.map(a => `<button class="act" data-act="${a.id}"><span class="aicon" aria-hidden="true">${a.icon}</span><b>${a.name}</b><small>${a.desc}</small>${gear[a.id] ? '<span class="done" title="You did this one">✓</span>' : ''}</button>`).join('')}</div>
@@ -494,8 +523,95 @@ function renderLevel(i){
   app.querySelectorAll('[data-go]').forEach(b => b.onclick = () => testIntro(i, b.dataset.go));
 }
 
+/* ---------- music (made in the browser, no files needed) ---------- */
+const Music = {
+  ctx:null, master:null, timer:null, step:0, next:0, on:false,
+  mel:[0,null,4,null,7,null,9,7, 4,null,2,null,0,null,null,null, 2,null,4,null,7,null,12,9, 7,null,4,null,2,null,null,null,
+       4,null,7,null,9,null,12,9, 7,null,9,null,7,4,null,null, 2,null,4,null,2,null,-1,null, 0,null,null,null,null,null,null,null],
+  bass:[-12,-15,-19,-17,-12,-15,-17,-12],
+  note(semi, t, dur, type, vol){
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.value = 261.63*Math.pow(2, semi/12);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t+0.02); g.gain.exponentialRampToValueAtTime(0.0001, t+dur);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t+dur+0.05);
+  },
+  start(){
+    try {
+      if (!this.ctx){ const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; this.ctx = new AC(); this.master = this.ctx.createGain(); this.master.gain.value = 0.5; this.master.connect(this.ctx.destination); }
+      this.ctx.resume(); this.on = true; this.step = 0; this.next = this.ctx.currentTime + 0.1; clearInterval(this.timer);
+      const dt = 60/92/2;
+      this.timer = setInterval(() => {
+        while (this.next < this.ctx.currentTime + 0.2){
+          const s = this.step % 64, m = this.mel[s];
+          if (m !== null) this.note(m, this.next, 0.45, 'triangle', 0.08);
+          if (s % 4 === 0) this.note(this.bass[Math.floor(s/8)], this.next, 0.8, 'sine', 0.12);
+          this.next += dt; this.step++;
+        }
+      }, 50);
+    } catch(e){ this.on = false; }
+  },
+  stop(){ this.on = false; clearInterval(this.timer); }
+};
+
+/* ---------- Trail Guide (teaching page) ---------- */
+const GUIDES = {
+  0:{tips:['Zero groups of anything is <b>0</b>. 0 × 8 = 0.','8 groups with nothing inside is still <b>0</b>. 8 × 0 = 0.','Every 0s fact has the same answer: <b>0</b>!'],
+     coach:'Use empty plates or cups: “5 plates with 0 cookies on each. How many cookies?” Ask your student to explain why the answer is always zero.'},
+  1:{tips:['One group of a number is just that number: 1 × 6 = 6.','6 groups of 1 is 6 too: 6 × 1 = 6.','The answer is always the other number.'],
+     coach:'Have your student make up silly 1s facts with big numbers, like 1 × 500. If they can answer it, they understand the pattern.'},
+  2:{tips:['×2 means <b>double</b>: 2 × 7 is 7 + 7 = 14.','Every answer is even. The last digit is always 0, 2, 4, 6, or 8.','Skip count: 0, 2, 4, 6, 8, 10, 12…'],
+     coach:'Practice doubles with real things: pairs of socks, shoes, or bike wheels. “4 bikes with 2 wheels each. How many wheels?”'},
+  3:{tips:['Skip count by 3s: 3, 6, 9, 12, 15, 18, 21, 24, 27, 30.','Use a 2s fact and add one more group: 3 × 6 is 2 × 6 (12) plus 6 more = 18.','Look at the last digits: 3, 6, 9, 2, 5, 8, 1, 4, 7, 0. Every digit shows up once!'],
+     coach:'Count by 3s out loud while clapping or jumping. Saying the skip count with movement helps it stick.'},
+  4:{tips:['×4 means <b>double, then double again</b>: 4 × 6 → 12 → 24.','×4 is double your 2s: 2 × 7 = 14, so 4 × 7 = 28.','Every answer is even.'],
+     coach:'Ask “What’s the double?” and then “What’s the double of that?” Talking through both steps builds a strategy, not just memory.'},
+  5:{tips:['Answers always end in <b>0 or 5</b>.','An even number × 5 ends in 0. An odd number × 5 ends in 5.','×5 is half of ×10: 10 × 8 = 80, and half of 80 is 40.'],
+     coach:'Count nickels, or count the minutes on a clock face by 5s. Both are 5s in real life.'},
+  6:{tips:['Double your 3s: 3 × 7 = 21, so 6 × 7 = 42.','Use a 5s fact and add one more group: 6 × 8 is 5 × 8 (40) + 8 = 48.','An even number × 6 ends in that same digit: 6 × 4 = 2<b>4</b>, 6 × 6 = 3<b>6</b>, 6 × 8 = 4<b>8</b>.'],
+     coach:'Egg cartons are great for 6s, since half a carton holds 6. “3 half-cartons. How many eggs?”'},
+  7:{tips:['Break 7 into 5 + 2: 7 × 6 is 5 × 6 (30) + 2 × 6 (12) = 42.','Check the list below. Turnaround facts mean you may already know most of your 7s!','A tricky one to remember: <b>5, 6, 7, 8</b> → 56 = 7 × 8.'],
+     coach:'Days of the week are 7s! Use a calendar: “3 weeks is how many days?”'},
+  8:{tips:['Double, double, double: 8 × 3 → 6 → 12 → 24.','×8 is double your 4s: 4 × 7 = 28, so 8 × 7 = 56.','The last digits go 8, 6, 4, 2, 0, and then repeat.'],
+     coach:'Spiders have 8 legs and octopuses have 8 arms. Make up story problems with them together.'},
+  9:{tips:['The tens digit is one less than the number you multiply: 9 × <b>7</b> = <b>6</b>3.','The two digits add up to 9: 63 → 6 + 3 = 9.','Use a 10s fact and take one group away: 9 × 6 is 60 − 6 = 54.'],
+     coach:'Try the 9s finger trick: hold up 10 fingers and fold down the finger for the number you’re multiplying. Fingers on the left are tens, fingers on the right are ones.'},
+  10:{tips:['Answers always end in <b>0</b>.','The number you multiply moves into the tens place: 10 × 4 = 40.','Skip count by 10s: 10, 20, 30, 40…'],
+     coach:'Count dimes or bundles of 10 straws. Seeing groups of ten helps with place value too.'},
+  11:{tips:['Up to 11 × 9, write the number twice: 11 × 4 = 44.','11 × 10 = 110.','Break 11 into 10 + 1: 11 × 6 is 60 + 6 = 66.'],
+     coach:'Ask your student to explain why 11 × 7 = 77 using “ten 7s and one more 7.”'},
+  12:{tips:['Break 12 into 10 + 2: 12 × 6 is 60 + 12 = 72.','A dozen is 12: 3 dozen eggs is 36 eggs.','Every answer is even.'],
+     coach:'Use egg cartons or donut boxes: “4 dozen. How many?”'}
+};
+const MIX_GUIDE = {tips:['<b>Turnaround facts</b>: 3 × 8 and 8 × 3 have the same answer.','<b>Use a fact you know</b>: if 5 × 6 = 30, then 6 × 6 is one more 6: 36.','<b>Doubles</b>: if a fact has a 2, 4, or 8, try doubling.','Slow down on tricky ones and say the whole fact in your head.'],
+  coach:'Mixed checkpoints review everything so far. Have your student pick their 3 trickiest facts from a Route Check and write each one on a sticky note to practice.'};
+
+function renderGuide(i){
+  const l = LEVELS[i], g = l.mixed ? MIX_GUIDE : GUIDES[l.tables[0]], M = CONFIG.MAX_FACTOR;
+  if (!S.data.gear[l.id]) S.data.gear[l.id] = {};
+  if (!S.data.gear[l.id].guide){ S.data.gear[l.id].guide = true; saveProgress(); }
+  let top = '', known = '';
+  if (!l.mixed){
+    const n = l.tables[0];
+    top = `<p class="cap">Skip count by ${n}s. Look at the last digit of each number. What pattern do you see?</p>
+      <div class="strip big">${[...Array(M+1)].map((_,j) => { const s = String(j*n); return `<span>${s.slice(0,-1)}<b>${s.slice(-1)}</b></span>`; }).join('')}</div>`;
+    const knownL = [], newL = [];
+    for (let b=0; b<=M; b++){ const lb = LEVELS.find(x => !x.mixed && x.tables && x.tables[0] === b); (b !== n && lb && S.badges.includes(lb.id) ? knownL : newL).push(b); }
+    known = `<section class="card stepcard"><h2>🧠 Facts you already know</h2>
+      <p>Turnaround facts have the same answer: ${n} × 3 is the same as 3 × ${n}. ${knownL.length ? 'Your patches mean you already know these:' : 'As you earn patches, this list will grow!'}</p>
+      ${knownL.length ? `<div class="chips ok">${knownL.map(b => `<span>${n} × ${b} = ${n*b}</span>`).join('')}</div>` : ''}
+      <p>${knownL.length ? 'New facts to practice:' : 'Facts to learn:'}</p><div class="chips">${newL.map(b => `<span>${n} × ${b}</span>`).join('')}</div></section>`;
+  } else {
+    top = `<p class="cap">This checkpoint mixes all of these facts:</p><div class="strip big">${l.tables.map(t => `<span>${t}s</span>`).join('')}</div>`;
+  }
+  screen(`<div class="wrap">${topbar({label: levelTitle(l), nav:'level', i})}
+    <div class="card guide stepcard"><h1 class="title lvtitle">📖 Trail Guide</h1><h2 class="ptitle">${esc(levelTitle(l))}</h2>${top}
+      <h3>Patterns and tricks</h3><ul class="tips">${g.tips.map(t => `<li>${t}</li>`).join('')}</ul></div>
+    ${known}
+    <section class="card stepcard coach"><h2>🤝 Learning Coach tip</h2><p>${g.coach}</p></section>
+    <div class="btnrow"><button class="btn primary" data-nav="level" data-i="${i}">Ready to gear up!</button></div></div>`);
+}
+
 /* ---------- Gear-up activities ---------- */
-const DICE = ['⚀','⚁','⚂','⚃','⚄','⚅'];
 const nonZero = l => l.tables.some(t => t > 0);
 const hasBig = l => l.tables.some(t => t >= 2);
 
@@ -651,62 +767,156 @@ const ACTIVITIES = [
       show();
     }},
   { id:'treasure', icon:'💰', name:'Treasure Roll', desc:'Roll the dice, then multiply to grab treasure.', ok:nonZero,
-    instr:() => 'Add the two dice. Then multiply that number to grab the treasure!',
+    instr:() => 'Roll the dice and add them up. Then multiply to grab the treasure!',
     run(l, body, done){
-      const tabs = l.tables.filter(t => t > 0);
-      const items = [...Array(8)].map(() => { const d1 = 1+rnd(6), d2 = 1+rnd(6), s = d1+d2, n = pick(tabs);
-        return {prompt:`<div class="dice" aria-hidden="true">${DICE[d1-1]} ${DICE[d2-1]}</div><div class="cap">You rolled ${d1} + ${d2} = <b>${s}</b></div><div class="eq">${s} × ${n} = ?</div>`, answer:s*n, reveal:`${s} × ${n} = <b>${s*n}</b>`}; });
-      quiz(body, items, (c,t,x) => done(c, t, Object.assign(x, {headline:`💰 You grabbed ${c} of ${t} treasures!`})));
+      const tabs = l.tables.filter(t => t > 0), rounds = 8; let k = 0, correct = 0, retype = false, busy = false, rolled = false, cur; const missed = [];
+      body.innerHTML = `<div class="testtop"><span class="chip">💰 <b id="coins">0</b> treasure</span><span class="chip" id="rnd"></span></div>
+        <div class="dicebox" id="dbox">${dieSVG(1)}${dieSVG(1)}</div><div class="cap" id="rsum">&nbsp;</div><div class="eq" id="req">&nbsp;</div>
+        <div class="btnrow" id="rollrow"><button class="btn gold" id="roll">🎲 Roll the dice</button></div>
+        <div class="qrow" id="arow" hidden>${ansInput('rin')}<button class="btn primary" id="rok">Check</button></div><div class="fb" id="rfb"></div>`;
+      const inp = $('#rin'), fb = $('#rfb'), dbox = $('#dbox');
+      function setup(){ $('#rnd').textContent = `Roll ${k+1} of ${rounds}`; rolled = false; busy = false; retype = false; $('#rollrow').hidden = false; $('#arow').hidden = true; $('#rsum').innerHTML = '&nbsp;'; $('#req').innerHTML = '&nbsp;'; fb.innerHTML = ''; $('#roll').focus(); }
+      function roll(){
+        if (rolled) return; rolled = true; $('#rollrow').hidden = true;
+        const d1 = 1+rnd(6), d2 = 1+rnd(6); cur = {d1, d2, s:d1+d2, n:pick(tabs)};
+        dbox.classList.add('rolling');
+        const spin = every(() => { dbox.innerHTML = dieSVG(1+rnd(6)) + dieSVG(1+rnd(6)); }, 80);
+        later(() => {
+          clearInterval(spin); dbox.classList.remove('rolling'); dbox.innerHTML = dieSVG(d1) + dieSVG(d2); bump(dbox);
+          $('#rsum').innerHTML = `You rolled ${d1} + ${d2} = <b>${cur.s}</b>`; $('#req').textContent = `${cur.s} × ${cur.n} = ?`;
+          $('#arow').hidden = false; inp.value = ''; inp.focus();
+        }, 950);
+      }
+      $('#roll').onclick = roll;
+      bindAnswer(inp, $('#rok'), v => {
+        if (busy || !rolled) return; const ans = cur.s*cur.n;
+        if (v === ans){
+          busy = true; if (!retype){ correct++; $('#coins').textContent = correct; bump($('#coins')); }
+          fb.innerHTML = `<span class="okc">${retype ? '✓ Got it!' : '💰 Treasure grabbed!'}</span>`; k++;
+          later(() => k < rounds ? setup() : done(correct, rounds, {missed: missed.join('; '), headline:`💰 You grabbed ${correct} of ${rounds} treasures!`}), 800);
+        } else {
+          if (!retype) missed.push(`${cur.s} × ${cur.n} = ${ans}`); retype = true; inp.value = ''; shake(inp);
+          fb.innerHTML = `<span class="noc">Not quite.</span> ${cur.s} × ${cur.n} = <b>${ans}</b>. Type it to grab the treasure.`;
+        }
+      });
+      setup();
     }},
-  { id:'maze', icon:'🧭', name:'Multiples Maze', desc:'Find the path made of multiples.', ok:hasBig,
-    instr:() => 'Start at 0. Tap the multiples to make a path to the ★. Move up, down, left, or right — never diagonal.',
+  { id:'maze', icon:'🧭', name:'Skip-Count Maze', desc:'Skip count in order to find the path.', ok:nonZero,
+    instr:() => 'Start at 0 and skip count in order. Tap the next number each time. Move up, down, left, or right — never diagonal — until you reach the ★.',
     run(l, body, done){
-      const tabs = l.tables.filter(t => t >= 2), mazes = 2; let k = 0, steps = 0, mistakes = 0;
+      const tabs = l.tables.filter(t => t > 0), mazes = 2; let k = 0, steps = 0, mistakes = 0;
       function show(){
         if (k >= mazes) return done(steps, steps+mistakes, {headline: mistakes===0 ? 'Perfect path!' : `${mistakes} wrong step${mistakes===1?'':'s'}`, stars: mistakes<=1?3:mistakes<=3?2:1});
-        const n = pick(tabs), m = makeMaze(n);
-        body.innerHTML = `<div class="cap">Maze ${k+1} of ${mazes}: color the multiples of <b>${n}</b></div>
-          <div class="maze" id="mz">${m.grid.map((v,ix) => `<button class="cell${ix===0?' on':''}${ix===m.end?' end':''}" data-ix="${ix}" aria-label="${ix===m.end?'Finish star':v}">${ix===m.end?'★':v}</button>`).join('')}</div>
+        const n = pick(tabs), m = makeMaze(n), L = m.path.length - 1;
+        body.innerHTML = `<div class="cap">Maze ${k+1} of ${mazes}: skip count by <b>${n}s</b></div>
+          <div class="strip" id="mstrip">${[...Array(L)].map((_,j) => `<span class="${j===0?'got':''}">${j===0?0:''}</span>`).join('')}</div>
+          <div class="maze" id="mz">${m.grid.map((v,ix) => `<button class="cell${ix===m.path[0]?' on':''}${ix===m.end?' end':''}" data-ix="${ix}" aria-label="${ix===m.end?'Finish star':v}">${ix===m.end?'★':v}</button>`).join('')}</div>
           <div class="fb" id="mfb"></div><div class="btnrow"><button class="btn sm" id="mhint">Show the ${n}s</button></div>`;
-        let cur = 0; const visited = new Set([0]); const fb = $('#mfb');
+        let pos = 0; const fb = $('#mfb'), strip = [...$('#mstrip').children];
         const adj = (a,b) => Math.abs(Math.floor(a/6)-Math.floor(b/6)) + Math.abs(a%6-b%6) === 1;
         $('#mz').onclick = e => {
-          const c = e.target.closest('.cell'); if (!c) return; const ix = +c.dataset.ix;
-          if (visited.has(ix)) return;
+          const c = e.target.closest('.cell'); if (!c) return; const ix = +c.dataset.ix, cur = m.path[pos];
+          const pi = m.path.indexOf(ix); if (pi > -1 && pi <= pos) return;
           if (!adj(cur, ix)){ fb.textContent = 'Move one box at a time: up, down, left, or right.'; return; }
-          if (ix === m.end){ c.classList.add('on'); steps++; fb.innerHTML = '<span class="okc">⭐ You made it!</span>'; k++; later(show, 1100); return; }
-          if (m.grid[ix] % n === 0){ visited.add(ix); cur = ix; c.classList.add('on'); steps++; fb.textContent = ''; }
-          else { mistakes++; c.classList.add('nope'); later(() => c.classList.remove('nope'), 500); fb.innerHTML = `<span class="noc">${m.grid[ix]} is not a multiple of ${n}.</span>`; }
+          if (ix === m.path[pos+1]){
+            pos++; c.classList.add('on'); steps++; fb.textContent = '';
+            if (ix === m.end){ fb.innerHTML = '<span class="okc">⭐ You made it!</span>'; k++; later(show, 1100); return; }
+            strip[pos].textContent = pos*n; strip[pos].className = 'got';
+          } else {
+            mistakes++; c.classList.add('nope'); later(() => c.classList.remove('nope'), 500);
+            const v = m.grid[ix], last = pos*n;
+            fb.innerHTML = ix === m.end ? `<span class="noc">Keep counting! The path isn’t finished.</span>`
+              : v % n === 0 ? `<span class="noc">${v} is a ${n}s number, but what comes right after ${last}?</span>`
+              : `<span class="noc">${v} isn’t a ${n}s number. What comes after ${last}?</span>`;
+          }
         };
-        $('#mhint').onclick = () => { fb.innerHTML = `Skip count by ${n}s: ${[...Array(CONFIG.MAX_FACTOR+1)].map((_,j) => j*n).join(', ')}`; };
+        $('#mhint').onclick = () => strip.forEach((s,j) => { if (!s.classList.contains('got')){ s.textContent = j*n; s.className = 'ghost'; } });
+      }
+      show();
+    }},
+  { id:'dots', icon:'✏️', name:'Dot-to-Dot', desc:'Skip count to connect the dots and reveal a picture.', ok:nonZero,
+    instr:() => 'Start at the gold 0 and skip count. Tap the dots in order to draw the mystery picture.',
+    run(l, body, done){
+      const tabs = l.tables.filter(t => t > 0), rounds = 2, order = shuffle(SHAPES); let k = 0, steps = 0, mistakes = 0;
+      function show(){
+        if (k >= rounds) return done(steps, steps+mistakes, {headline: mistakes===0 ? 'Perfect drawing!' : `${mistakes} wrong dot${mistakes===1?'':'s'}`, stars: mistakes<=1?3:mistakes<=3?2:1});
+        const n = pick(tabs), sh = order[k % order.length];
+        const P = sh.pts.map(([x,y]) => [24+x*3.9, 14+y*3.4]);
+        const dots = P.map((p,j) => ({x:p[0], y:p[1], v:j*n, j}));
+        const segs = P.map((p,j) => [p, P[(j+1)%P.length]]);
+        const segDist = (x,y,[[ax,ay],[bx,by]]) => { const dx=bx-ax, dy=by-ay, t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1))); return Math.hypot(x-ax-t*dx, y-ay-t*dy); };
+        const extra = [];
+        for (let t=0; t<600 && extra.length<6; t++){
+          const x = 24+rnd(392), y = 20+rnd(300);
+          if ([...dots, ...extra].some(d => Math.hypot(d.x-x, d.y-y) < 40) || segs.some(s => segDist(x,y,s) < 22)) continue;
+          let v; do { v = n===1 ? P.length + rnd(8) : n*(1+rnd(P.length)) + (rnd(2)?1:-1)*(1+rnd(Math.min(3,n-1))); } while (v <= 0);
+          extra.push({x, y, v, j:-1});
+        }
+        const all = dots.concat(extra);
+        body.innerHTML = `<div class="cap">Picture ${k+1} of ${rounds}: skip count by <b>${n}s</b></div>
+          <svg class="dots" viewBox="0 0 440 340" role="group" aria-label="Dot-to-dot picture"><polygon id="dfill" points="${P.map(p=>p.join(',')).join(' ')}" fill="${sh.color}" opacity="0"/><g id="dl"></g>
+          ${all.map((d,ix) => `<g class="dot2${d.j===0?' start':''}" data-ix="${ix}" transform="translate(${d.x},${d.y})"><circle r="16" fill="transparent"/><circle r="7" class="dp"/><text x="11" y="-11" class="dlab">${d.v}</text></g>`).join('')}</svg>
+          <div class="fb" id="dfb">Start at 0. What comes next?</div>`;
+        let pos = 0; const fb = $('#dfb'), lines = $('#dl');
+        body.querySelector('.dots').onclick = e => {
+          const g = e.target.closest('.dot2'); if (!g) return; const d = all[+g.dataset.ix];
+          if (d.j > -1 && d.j <= pos) return;
+          if (d.j === pos+1){
+            const a = P[pos]; lines.insertAdjacentHTML('beforeend', `<line x1="${a[0]}" y1="${a[1]}" x2="${d.x}" y2="${d.y}" class="dline"/>`);
+            pos++; steps++; g.classList.add('done'); fb.textContent = '';
+            if (pos === P.length-1){
+              lines.insertAdjacentHTML('beforeend', `<line x1="${d.x}" y1="${d.y}" x2="${P[0][0]}" y2="${P[0][1]}" class="dline"/>`);
+              $('#dfill').setAttribute('opacity', '.55');
+              fb.innerHTML = `<span class="okc">✏️ It’s a ${sh.name}!</span>`; k++; later(show, 1800);
+            }
+          } else {
+            mistakes++; g.classList.add('nope'); later(() => g.classList.remove('nope'), 500);
+            fb.innerHTML = `<span class="noc">Not ${d.v}. What comes right after ${pos*n}?</span>`;
+          }
+        };
       }
       show();
     }}
 ];
 
+function starArr(cx,cy,R,r){ const p=[]; for (let i=0;i<10;i++){ const a=-Math.PI/2+i*Math.PI/5, d=i%2?r:R; p.push([cx+d*Math.cos(a), cy+d*Math.sin(a)]); } return p; }
+const SHAPES = [
+  {name:'pine tree', color:'#2b8a3e', pts:[[50,4],[70,30],[60,30],[82,58],[56,58],[56,88],[44,88],[44,58],[18,58],[40,30],[30,30]]},
+  {name:'tent', color:'#e8a33d', pts:[[50,8],[70,46],[92,86],[62,86],[50,62],[38,86],[8,86],[30,46]]},
+  {name:'star', color:'#f5b82e', pts:starArr(50,50,46,20)},
+  {name:'mountain', color:'#5f9a1e', pts:[[4,88],[26,56],[36,64],[56,10],[64,24],[72,18],[96,88]]},
+  {name:'backpack', color:'#d9480f', pts:[[30,26],[38,8],[62,8],[70,26],[78,88],[22,88]]},
+  {name:'arrowhead', color:'#7950f2', pts:[[50,4],[80,60],[60,54],[60,92],[40,92],[40,54],[20,60]]}
+];
+
+function dieSVG(v){
+  const P = {1:[[50,50]], 2:[[28,28],[72,72]], 3:[[28,28],[50,50],[72,72]], 4:[[28,28],[72,28],[28,72],[72,72]], 5:[[28,28],[72,28],[50,50],[28,72],[72,72]], 6:[[28,26],[72,26],[28,50],[72,50],[28,74],[72,74]]}[v];
+  return `<svg viewBox="0 0 100 100" width="84" height="84" role="img" aria-label="die showing ${v}"><rect x="6" y="6" width="88" height="88" rx="18" fill="#fff" stroke="#3b5e10" stroke-width="6"/>${P.map(([x,y]) => `<circle cx="${x}" cy="${y}" r="9" fill="#3b5e10"/>`).join('')}</svg>`;
+}
+
 function makeMaze(n){
-  const R = 6, C = 6, key = (r,c) => r*C+c;
+  const R = 6, C = 6, M = CONFIG.MAX_FACTOR, len = M + 2, key = (r,c) => r*C+c;
   const nb = (r,c) => [[r+1,c],[r,c+1],[r-1,c],[r,c-1]].filter(([a,b]) => a>=0 && b>=0 && a<R && b<C);
   let path = null;
-  for (let t=0; t<500 && !path; t++){
-    const seen = new Set([0]), p = [0]; let r = 0, c = 0, ok = true;
-    while (!(r===R-1 && c===C-1)){
+  for (let t=0; t<3000 && !path; t++){
+    const seen = new Set([0]), p = [0]; let r = 0, c = 0;
+    while (p.length < len){
       const opts = nb(r,c).filter(([a,b]) => !seen.has(key(a,b)) && nb(a,b).filter(([x,y]) => seen.has(key(x,y))).length === 1);
-      if (!opts.length || p.length > 26){ ok = false; break; }
-      const fwd = opts.filter(([a,b]) => a > r || b > c);
-      [r,c] = (fwd.length && Math.random() < .6) ? pick(fwd) : pick(opts);
-      seen.add(key(r,c)); p.push(key(r,c));
+      if (!opts.length) break;
+      [r,c] = pick(opts); seen.add(key(r,c)); p.push(key(r,c));
     }
-    if (ok && p.length >= 13) path = p;
+    if (p.length === len) path = p;
   }
-  if (!path){ path = [0]; let r = 0, c = 0; while (r < R-1 || c < C-1){ if (r < R-1 && (c === C-1 || Math.random() < .5)) r++; else c++; path.push(key(r,c)); } }
-  const grid = Array(R*C).fill(0), onPath = new Set(path), M = CONFIG.MAX_FACTOR;
-  path.forEach((ix,j) => { grid[ix] = j === 0 ? 0 : n*(1+rnd(M)); });
-  for (let ix=0; ix<R*C; ix++) if (!onPath.has(ix)){
-    let v; do { v = Math.random() < .55 ? n*(1+rnd(M)) + (rnd(2) ? 1 : -1)*(1+rnd(Math.min(3,n-1))) : 1+rnd(n*M); } while (v <= 0 || v % n === 0);
+  if (!path){ path = []; for (let r=0; r<R && path.length<len; r++){ const row = [...Array(C)].map((_,c) => key(r,c)); (r%2 ? row.reverse() : row).forEach(x => { if (path.length < len) path.push(x); }); } }
+  const grid = Array(R*C).fill(0), idx = new Map(path.map((ix,j) => [ix,j])), end = path[len-1];
+  path.forEach((ix,j) => { if (j < len-1) grid[ix] = j*n; });
+  for (let ix=0; ix<R*C; ix++) if (!idx.has(ix)){
+    const bad = new Set(); nb(Math.floor(ix/C), ix%C).forEach(([a,b]) => { const j = idx.get(key(a,b)); if (j !== undefined) bad.add((j+1)*n); });
+    let v, tries = 0;
+    do { v = (n===1 || Math.random() < .5) ? n*(1+rnd(M)) : n*(1+rnd(M)) + (rnd(2)?1:-1)*(1+rnd(Math.min(3,n-1))); tries++; } while ((v <= 0 || bad.has(v)) && tries < 60);
     grid[ix] = v;
   }
-  return {grid, end: path[path.length-1]};
+  return {grid, end, path};
 }
 
 function runActivity(i, id){
